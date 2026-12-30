@@ -1,0 +1,39 @@
+{
+  "name": "ramon-box-store",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "RAMON BOX STORE - Sistema de gestão de varejo e assistência técnica (PWA online-first)",
+  "scripts": {
+    "dev": "vite",
+    "typecheck": "tsc -b --noEmit",
+    "build": "tsc -b && vite build",
+    "test:unit": "node scripts/run-unit-tests.mjs",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "2.49.4",
+    "@tanstack/react-query": "5.66.0",
+    "jspdf": "2.5.2",
+    "lucide-react": "0.475.0",
+    "qrcode": "1.5.4",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "@types/qrcode": "1.5.5",
+    "@types/react": "^18.3.18",
+    "@types/react-dom": "^18.3.5",
+    "@vitejs/plugin-react": "^4.3.4",
+    "autoprefixer": "^10.4.20",
+    "postcss": "^8.4.49",
+    "tailwindcss": "^3.4.17",
+    "typescript": "^5.7.3",
+    "vite": "^5.4.14",
+    "vite-plugin-pwa": "0.20.5"
+  },
+  "overrides": {
+    "workbox-build": "7.1.1",
+    "workbox-window": "7.1.0"
+  }
+}

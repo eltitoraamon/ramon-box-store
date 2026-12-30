@@ -1,0 +1,254 @@
+/*
+ * RAMON BOX STORE — Tokens do Design System (v1.1)
+ */
+
+:root {
+  /* ==========================================================================
+   * Paleta de Cores (WCAG AA)
+   * ========================================================================== */
+  --color-brand: #a67153;
+  --color-brand-hover: #8c5c42;
+  --color-brand-soft: rgba(166, 113, 83, 0.12);
+
+  --color-danger: #822339;
+  --color-danger-soft: rgba(130, 35, 57, 0.1);
+
+  --color-success: #4f7213;
+  --color-success-soft: rgba(79, 114, 19, 0.1);
+
+  --color-warning: #b87d20;
+  --color-warning-soft: rgba(184, 125, 32, 0.12);
+
+  --color-canvas: #faf7f4;
+  --color-surface: #ffffff;
+  --color-elevated: #fffdfb;
+
+  --color-text-primary: #2b211c;
+  --color-text-secondary: #6b5b53;
+
+  /* Luz ambiente radial sutil sobre o fundo quente */
+  --ambient-glow-primary: rgba(166, 113, 83, 0.08);
+  --ambient-glow-secondary: rgba(166, 113, 83, 0.05);
+
+  /* ==========================================================================
+   * Grade de 8 pontos (espaçamentos)
+   * ========================================================================== */
+  --space-1: 4px;  /* micro-ajuste interno */
+  --space-2: 8px;  /* ícone ↔ texto */
+  --space-4: 16px; /* padding padrão de cards / gap */
+  --space-6: 24px; /* entre seções e grupos de formulário */
+  --space-8: 32px; /* margens amplas em desktop */
+
+  /* ==========================================================================
+   * Raios Concêntricos (R_externo = R_interno + padding)
+   * Padrão:   12px + 16px = 28px
+   * Compacto:  8px + 12px = 20px
+   * ========================================================================== */
+  --radius-inner: 12px;
+  --padding-card: 16px;
+  --radius-outer: calc(var(--radius-inner) + var(--padding-card)); /* 28px */
+
+  --radius-inner-compact: 8px;
+  --padding-card-compact: 12px;
+  --radius-outer-compact: calc(
+    var(--radius-inner-compact) + var(--padding-card-compact)
+  ); /* 20px */
+
+  --radius-pill: 9999px;
+
+  /* ==========================================================================
+   * Bordas Alfa, Anel de Foco e Elevação
+   * ========================================================================== */
+  --border-color-rest: rgba(43, 33, 28, 0.1);
+  --border-color-focus: rgba(166, 113, 83, 0.35);
+
+  --border-rest: 1px solid var(--border-color-rest);
+  --border-focus: 1px solid var(--border-color-focus);
+  --shadow-focus-ring: 0 0 0 3px rgba(166, 113, 83, 0.22);
+
+  /* Elevação suave coerente com a paleta quente */
+  --shadow-surface: 0 1px 2px rgba(43, 33, 28, 0.04),
+    0 4px 12px rgba(43, 33, 28, 0.04);
+  --shadow-elevated: 0 2px 6px rgba(43, 33, 28, 0.05),
+    0 12px 28px rgba(43, 33, 28, 0.06);
+
+  /* ==========================================================================
+   * Vidro em Camadas (restrito a camadas fixas e navegação)
+   * Cards de listagem ficam sólidos (#FFFFFF / #FFFDFB) para scroll fluido em 60fps.
+   * ========================================================================== */
+  --glass-bg: rgba(255, 255, 255, 0.72);
+  --glass-border: 1px solid rgba(255, 255, 255, 0.55);
+  --glass-blur: blur(16px);
+
+  /* ==========================================================================
+   * Tipografia Inter e Tabular Nums
+   * ========================================================================== */
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto,
+    'Helvetica Neue', Arial, sans-serif;
+  --font-numeric: tabular-nums;
+
+  --text-xs: 0.75rem;   /* 12px — labels, metadados e badges */
+  --text-sm: 0.875rem;  /* 14px — corpo padrão */
+  --text-base: 1rem;    /* 16px — card e subtítulo */
+  --text-lg: 1.125rem;  /* 18px — seção e modal */
+  --text-xl: 1.25rem;   /* 20px */
+  --text-2xl: 1.5rem;   /* 24px — título de página */
+  --text-3xl: 1.875rem; /* 30px */
+
+  --tracking-title: -0.02em;
+
+  --leading-tight: 1.2;
+  --leading-snug: 1.35;
+  --leading-normal: 1.5;
+
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+  --weight-bold: 700;
+
+  /* ==========================================================================
+   * Curvas Físicas e Durações (somente transform, opacity e filter)
+   * ========================================================================== */
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in-out-smooth: cubic-bezier(0.4, 0, 0.2, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+
+  --duration-fast: 150ms;
+  --duration-normal: 240ms;
+  --duration-slow: 360ms;
+  --duration-lock: 5s;
+
+  /* ==========================================================================
+   * Viewport Dinâmico Mobile e Áreas Seguras
+   * ========================================================================== */
+  --viewport-height: 100vh;
+  --safe-area-top: env(safe-area-inset-top, 0px);
+  --safe-area-right: env(safe-area-inset-right, 0px);
+  --safe-area-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-area-left: env(safe-area-inset-left, 0px);
+
+  /* ==========================================================================
+   * Ergonomia (Touch Targets — Lei de Fitts)
+   * ========================================================================== */
+  --touch-target-min: 44px;
+  --touch-target-primary: 48px;
+}
+
+@supports (height: 100dvh) {
+  :root {
+    --viewport-height: 100dvh;
+  }
+}
+
+/* Utilitário obrigatório para valores R$, percentuais e identificadores numéricos */
+.tabular-value {
+  font-variant-numeric: var(--font-numeric);
+  font-feature-settings: 'tnum' 1, 'lnum' 1;
+}
+
+/* Título de página padronizado (24px SemiBold, tracking -0.02em) */
+.page-title {
+  font-size: var(--text-2xl);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-tight);
+  letter-spacing: var(--tracking-title);
+}
+
+/* Vidro em camadas restrito a FloatingMenu, ShortcutDrawer, barras de abas e cabeçalhos fixos */
+.glass-chrome {
+  background-color: var(--glass-bg);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  border: var(--glass-border);
+}
+
+/* Estrutura base com 100dvh e safe areas laterais/superior.
+ * O recuo inferior (env(safe-area-inset-bottom)) é aplicado uma única vez
+ * no <footer> ou espaçador interno do AppShell para evitar duplicação. */
+.app-shell-root {
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding-top: var(--safe-area-top);
+  padding-right: var(--safe-area-right);
+  padding-left: var(--safe-area-left);
+}
+
+/* Transição GPU-only */
+.motion-gpu {
+  transition-property: transform, opacity, filter;
+  transition-duration: var(--duration-normal);
+  transition-timing-function: var(--ease-out-expo);
+}
+
+/* Pulso GPU-only de liberação da trava de 5s (#822339) */
+@keyframes lock-ready-pulse {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 1;
+    filter: drop-shadow(0 0 0 rgba(130, 35, 57, 0));
+  }
+  50% {
+    transform: scale(1.015);
+    opacity: 0.94;
+    filter: drop-shadow(0 0 10px rgba(130, 35, 57, 0.45));
+  }
+}
+
+.animate-lock-pulse {
+  animation: lock-ready-pulse 1.5s var(--ease-in-out-smooth) infinite;
+}
+
+/* Pulso suave GPU-only para Skeleton */
+@keyframes skeleton-pulse {
+  0%,
+  100% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 0.95;
+  }
+}
+
+.animate-skeleton {
+  animation: skeleton-pulse 1.6s var(--ease-in-out-smooth) infinite;
+}
+
+/* Pulso verde GPU-only para ação positiva "Pago" / conclusão (#4F7213) */
+@keyframes success-pulse {
+  0% {
+    transform: scale(1);
+    filter: drop-shadow(0 0 0 rgba(79, 114, 19, 0));
+  }
+  45% {
+    transform: scale(1.04);
+    filter: drop-shadow(0 0 10px rgba(79, 114, 19, 0.45));
+  }
+  100% {
+    transform: scale(1);
+    filter: drop-shadow(0 0 0 rgba(79, 114, 19, 0));
+  }
+}
+
+.animate-success-pulse {
+  animation: success-pulse 650ms var(--ease-out-expo) 1;
+}
+
+/* Respeito estrito a prefers-reduced-motion */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --duration-fast: 0.01ms;
+    --duration-normal: 0.01ms;
+    --duration-slow: 0.01ms;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
