@@ -6,6 +6,7 @@ import {
   MessageCircle,
   Plus,
   ShieldCheck,
+  FileText,
   Trash2,
   UserX,
 } from 'lucide-react';
@@ -17,11 +18,13 @@ import {
   ModalContainer,
   SkeletonList,
 } from '../../components/ui';
+import { ComprovantePreviewModal } from '../../components/ui/ComprovantePreviewModal';
 import {
   formatCurrencyBRL,
   parseCurrencyInput,
   triggerHaptic,
 } from '../../lib/formatters';
+import type { ComprovanteData } from '../../lib/pdf-jpeg';
 import { getSupabaseClient } from '../../lib/supabase';
 import {
   buildMensagemCobrancaConsolidada,
@@ -65,6 +68,8 @@ export function ClienteFichaModal({
   const [deletePedidoTarget, setDeletePedidoTarget] = useState<Pedido | null>(null);
   const [confirmArquivar, setConfirmArquivar] = useState(false);
   const [confirmExcluir, setConfirmExcluir] = useState(false);
+  const [relatorioDebitosData, setRelatorioDebitosData] = useState<ComprovanteData | null>(null);
+  const [loadingRelatorio, setLoadingRelatorio] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
 
   const enabled = Boolean(cliente && lojaId);
@@ -99,6 +104,20 @@ export function ClienteFichaModal({
         .order('data_competencia', { ascending: false });
       if (error) throw new Error('Erro ao carregar histórico financeiro');
       return data ?? [];
+    },
+  });
+
+  const { data: loja } = useQuery({
+    queryKey: ['loja', lojaId],
+    enabled: Boolean(lojaId),
+    queryFn: async () => {
+      const supabase = getSupabaseClient();
+      const { data } = await supabase
+        .from('lojas')
+        .select('nome, telefone, instagram, endereco')
+        .eq('id', lojaId as string)
+        .maybeSingle();
+      return data ?? null;
     },
   });
 
@@ -273,6 +292,127 @@ export function ClienteFichaModal({
   const today = todayIso();
   const pedidosPendentes = pedidos.filter((p) => p.status === 'pendente');
   const debitosPendentes = lancamentos.filter((l) => l.status === 'pendente');
+
+  const handleGerarRelatorioDebitos = async () => {
+    if (!cliente || !lojaId || debitosPendentes.length === 0) return;
+    setLoadingRelatorio(true);
+    setActionError(null);
+    try {
+      const supabase = getSupabaseClient();
+      const vendaIds = Array.from(
+        new Set(debitosPendentes.map((d) => d.venda_id).filter((id): id is string => Boolean(id)))
+      );
+      const osIds = Array.from(
+        new Set(
+          debitosPendentes
+            .map((d) => d.ordem_servico_id)
+            .filter((id): id is string => Boolean(id))
+        )
+      );
+
+      const [vendaItensRes, osItensRes] = await Promise.all([
+        vendaIds.length > 0
+          ? supabase
+              .from('venda_itens')
+              .select('venda_id, descricao_produto, quantidade')
+              .eq('loja_id', lojaId)
+              .in('venda_id', vendaIds)
+          : Promise.resolve({ data: [] as Array<{ venda_id: string; descricao_produto: string; quantidade: number }> }),
+        osIds.length > 0
+          ? supabase
+              .from('os_servicos_itens')
+              .select('ordem_servico_id, descricao, quantidade')
+              .eq('loja_id', lojaId)
+              .in('ordem_servico_id', osIds)
+          : Promise.resolve({ data: [] as Array<{ ordem_servico_id: string; descricao: string; quantidade: number }> }),
+      ]);
+
+      const vendaItensMap = new Map<string, string[]>();
+      for (const it of vendaItensRes.data ?? []) {
+        const list = vendaItensMap.get(it.venda_id) ?? [];
+        list.push(`${it.quantidade}x ${it.descricao_produto}`);
+        vendaItensMap.set(it.venda_id, list);
+      }
+
+      const osItensMap = new Map<string, string[]>();
+      for (const it of osItensRes.data ?? []) {
+        const list = osItensMap.get(it.ordem_servico_id) ?? [];
+        list.push(`${it.quantidade}x ${it.descricao}`);
+        osItensMap.set(it.ordem_servico_id, list);
+      }
+
+      const hoje = new Date().toISOString().slice(0, 10);
+      const codigoCurto = `DEB-${hoje.replace(/-/g, '').slice(2)}`;
+
+      setRelatorioDebitosData({
+        tipo: 'venda',
+        codigo: codigoCurto,
+        dataEmissao: hoje,
+        loja: {
+          nome: loja?.nome || 'RAMON BOX STORE',
+          telefone: loja?.telefone,
+          instagram: loja?.instagram,
+          endereco: loja?.endereco,
+        },
+        cliente: {
+          nome: cliente.nome,
+          telefone: cliente.telefone,
+          cpfCnpj: cliente.cpf_cnpj,
+        },
+        itens: debitosPendentes.map((deb) => {
+          const itensRelacionados = deb.venda_id
+            ? vendaItensMap.get(deb.venda_id) ?? []
+            : deb.ordem_servico_id
+              ? osItensMap.get(deb.ordem_servico_id) ?? []
+              : [];
+
+          const nomeProdutoOuServico =
+            itensRelacionados.length > 0 ? itensRelacionados.join(', ') : '';
+          const dataCompraStr = deb.data_competencia
+            ? formatDateBR(deb.data_competencia)
+            : '—';
+          const dataPagamentoStr = deb.data_vencimento
+            ? formatDateBR(deb.data_vencimento)
+            : 'A combinar';
+          const situacao =
+            deb.data_vencimento && deb.data_vencimento < hoje
+              ? 'Vencido'
+              : 'Pendente';
+
+          const partes = [
+            deb.descricao,
+            nomeProdutoOuServico ? `Item: ${nomeProdutoOuServico}` : null,
+            `Compra: ${dataCompraStr}`,
+            `Pagamento/Venc.: ${dataPagamentoStr} (${situacao})`,
+          ].filter(Boolean);
+
+          return {
+            descricao: partes.join(' • '),
+            quantidade: 1,
+            precoUnitario: deb.valor,
+            valorTotal: deb.valor,
+            possuiGarantia: false,
+            diasGarantia: 0,
+            dataFimGarantia: null,
+          };
+        }),
+        subtotal: totalDebito,
+        desconto: 0,
+        acrescimo: 0,
+        valorTotal: totalDebito,
+        formaPagamentoLabel: 'Débitos pendentes',
+        valorPago: 0,
+        saldoRestante: totalDebito,
+        parcelas: [],
+        observacaoCliente:
+          'Relatório de débitos pendentes com item, data da compra, valor e data de pagamento. Qualquer dúvida, fale com a RAMON BOX STORE.',
+      });
+    } catch {
+      setActionError('Não foi possível gerar o relatório de débitos.');
+    } finally {
+      setLoadingRelatorio(false);
+    }
+  };
   const totalDebito = debitosPendentes.reduce((acc, item) => acc + item.valor, 0);
 
   const waContatoUrl = buildWhatsAppUrl(
@@ -304,6 +444,7 @@ export function ClienteFichaModal({
   };
 
   return (
+    <>
     <ModalContainer
       open={Boolean(cliente)}
       onClose={onClose}
@@ -367,17 +508,34 @@ export function ClienteFichaModal({
               Débitos pendentes ({debitosPendentes.length})
             </h3>
             {debitosPendentes.length > 0 ? (
-              <a
-                href={waConsolidadoUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-inner-compact bg-success px-3.5 text-xs font-semibold text-white transition-transform hover:opacity-90 active:scale-[0.98]"
-              >
-                <MessageCircle aria-hidden="true" className="h-3.5 w-3.5" />
-                <span className="tabular-value">
-                  Cobrar tudo ({formatCurrencyBRL(totalDebito)})
-                </span>
-              </a>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={loadingRelatorio}
+                  onClick={() => {
+                    void handleGerarRelatorioDebitos();
+                  }}
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-inner-compact border border-rest bg-brand-soft px-3.5 text-xs font-semibold text-brand-hover transition-transform hover:bg-brand hover:text-white active:scale-[0.98] disabled:opacity-60"
+                >
+                  {loadingRelatorio ? (
+                    <Loader2 aria-hidden="true" className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <FileText aria-hidden="true" className="h-3.5 w-3.5" />
+                  )}
+                  <span>{loadingRelatorio ? 'Gerando...' : 'Relatório de débitos'}</span>
+                </button>
+                <a
+                  href={waConsolidadoUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-inner-compact bg-success px-3.5 text-xs font-semibold text-white transition-transform hover:opacity-90 active:scale-[0.98]"
+                >
+                  <MessageCircle aria-hidden="true" className="h-3.5 w-3.5" />
+                  <span className="tabular-value">
+                    Cobrar tudo ({formatCurrencyBRL(totalDebito)})
+                  </span>
+                </a>
+              </div>
             ) : null}
           </div>
 
@@ -775,5 +933,10 @@ export function ClienteFichaModal({
         </section>
       </div>
     </ModalContainer>
+    <ComprovantePreviewModal
+      data={relatorioDebitosData}
+      onClose={() => setRelatorioDebitosData(null)}
+    />
+    </>
   );
 }
