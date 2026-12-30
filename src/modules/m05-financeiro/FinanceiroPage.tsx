@@ -49,7 +49,7 @@ type Lancamento = Database['public']['Tables']['lancamentos_financeiros']['Row']
 type Cliente = Database['public']['Tables']['clientes']['Row'];
 type Fornecedor = Database['public']['Tables']['fornecedores']['Row'];
 
-type FinanceiroTab = 'painel' | 'receber' | 'pagar' | 'cartoes' | 'metas' | 'relatorios';
+type FinanceiroTab = 'painel' | 'entrada' | 'receber' | 'pagar' | 'cartoes' | 'metas' | 'relatorios';
 type ContaSort = 'vencidas' | 'a_vencer' | 'data_pagamento' | 'valor' | 'alfabetica';
 
 const SORT_OPTIONS: Array<{ value: ContaSort; label: string }> = [
@@ -292,8 +292,34 @@ export function FinanceiroPage() {
   };
 
   const contasReceber = useMemo(
-    () => sortContas(lancamentos.filter((l) => l.tipo === 'receita'), sortReceber),
+    () =>
+      sortContas(
+        lancamentos.filter((l) => l.tipo === 'receita' && l.status === 'pendente'),
+        sortReceber
+      ),
     [lancamentos, sortReceber, today]
+  );
+
+  const entradasRecebidas = useMemo(
+    () =>
+      [...lancamentos]
+        .filter((l) => l.tipo === 'receita' && l.status === 'pago')
+        .sort((a, b) =>
+          (b.data_pagamento || b.data_competencia || '').localeCompare(
+            a.data_pagamento || a.data_competencia || ''
+          )
+        ),
+    [lancamentos]
+  );
+
+  const totalAReceber = useMemo(
+    () => contasReceber.reduce((acc, item) => acc + item.valor, 0),
+    [contasReceber]
+  );
+
+  const totalEntradas = useMemo(
+    () => entradasRecebidas.reduce((acc, item) => acc + item.valor, 0),
+    [entradasRecebidas]
   );
   const contasPagar = useMemo(
     () => sortContas(lancamentos.filter((l) => l.tipo === 'despesa'), sortPagar),
@@ -339,7 +365,7 @@ export function FinanceiroPage() {
       setFeedback({
         variant: 'success',
         message: nextPago
-          ? 'Marcado como pago — fluxo de caixa atualizado!'
+          ? 'Recebido! Movido para Entrada e somado ao fluxo de caixa.'
           : 'Pagamento desfeito e retornado para pendente.',
       });
     },
@@ -449,6 +475,7 @@ export function FinanceiroPage() {
 
   const tabs: Array<{ id: FinanceiroTab; label: string; icon: typeof BarChart3 }> = [
     { id: 'painel', label: 'Painel', icon: BarChart3 },
+    { id: 'entrada', label: 'Entrada', icon: CheckCircle2 },
     { id: 'receber', label: 'A Receber', icon: ArrowDownCircle },
     { id: 'pagar', label: 'A Pagar', icon: ArrowUpCircle },
     { id: 'cartoes', label: 'Cartões', icon: CreditCard },
@@ -848,15 +875,45 @@ export function FinanceiroPage() {
             )}
           </Card>
         </div>
+      ) : tab === 'entrada' ? (
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-base font-semibold">Entrada</h2>
+              <p className="text-xs text-ink-secondary">
+                Valores já recebidos • Total:{' '}
+                <strong className="tabular-value text-success">
+                  {formatCurrencyBRL(totalEntradas)}
+                </strong>
+              </p>
+            </div>
+          </div>
+          {entradasRecebidas.length === 0 ? (
+            <EmptyState
+              title="Nenhuma entrada registrada ainda"
+              description="Quando você marcar uma conta como paga ou concluir uma venda/OS paga, ela aparece aqui."
+            />
+          ) : (
+            entradasRecebidas.map((item) => renderLancamentoRow(item, true))
+          )}
+        </div>
       ) : tab === 'receber' ? (
         <div className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-base font-semibold">Contas a Receber</h2>
+            <div>
+              <h2 className="text-base font-semibold">Contas a Receber</h2>
+              <p className="text-xs text-ink-secondary">
+                Somente valores pendentes • Total a receber:{' '}
+                <strong className="tabular-value text-warning">
+                  {formatCurrencyBRL(totalAReceber)}
+                </strong>
+              </p>
+            </div>
             <select
               aria-label="Ordenar contas a receber"
               value={sortReceber}
               onChange={(e) => setSortReceber(e.target.value as ContaSort)}
-              className="min-h-[40px] rounded-inner-compact border border-rest bg-elevated px-3 text-xs"
+              className="min-h-[44px] rounded-inner-compact border border-rest bg-elevated px-3 text-xs"
             >
               {SORT_OPTIONS.map((o) => (
                 <option key={o.value} value={o.value}>
@@ -867,8 +924,8 @@ export function FinanceiroPage() {
           </div>
           {contasReceber.length === 0 ? (
             <EmptyState
-              title="Nenhuma conta a receber"
-              description="Vendas e serviços geram contas a receber automaticamente."
+              title="Tudo quitado por aqui!"
+              description="Não há nenhuma conta pendente de recebimento no momento."
             />
           ) : (
             contasReceber.map((item) => renderLancamentoRow(item, true))
