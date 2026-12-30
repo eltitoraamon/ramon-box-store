@@ -19,6 +19,23 @@ interface AuthContextValue {
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
+function clearLocalSupabaseAuthTokens() {
+  try {
+    const keysToRemove: string[] = [];
+    for (let i = 0; i < window.localStorage.length; i += 1) {
+      const key = window.localStorage.key(i);
+      if (key && key.startsWith('sb-') && key.includes('auth-token')) {
+        keysToRemove.push(key);
+      }
+    }
+    for (const key of keysToRemove) {
+      window.localStorage.removeItem(key);
+    }
+  } catch {
+    // Ignora caso localStorage não esteja acessível
+  }
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(isSupabaseConfigured);
   const [session, setSession] = useState<Session | null>(null);
@@ -132,11 +149,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const signOut = useCallback(async () => {
-    if (!isSupabaseConfigured) return;
-    const supabase = getSupabaseClient();
-    await supabase.auth.signOut();
-    setPerfil(null);
-    setPerfilError(null);
+    try {
+      if (isSupabaseConfigured) {
+        const supabase = getSupabaseClient();
+        await supabase.auth.signOut({ scope: 'local' });
+      }
+    } catch {
+      // Mesmo se houver falha na chamada, garante a limpeza local abaixo
+    } finally {
+      clearLocalSupabaseAuthTokens();
+      setSession(null);
+      setPerfil(null);
+      setPerfilError(null);
+    }
   }, []);
 
   return (
