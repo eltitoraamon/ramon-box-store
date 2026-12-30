@@ -344,8 +344,12 @@ export function ClienteFichaModal({
       const hoje = new Date().toISOString().slice(0, 10);
       const codigoCurto = `DEB-${hoje.replace(/-/g, '').slice(2)}`;
 
+      const totalPagoCliente = lancamentos
+        .filter((l) => l.status === 'pago' && l.tipo === 'receita')
+        .reduce((acc, item) => acc + item.valor, 0);
+
       setRelatorioDebitosData({
-        tipo: 'venda',
+        tipo: 'debitos',
         codigo: codigoCurto,
         dataEmissao: hoje,
         loja: {
@@ -366,46 +370,40 @@ export function ClienteFichaModal({
               ? osItensMap.get(deb.ordem_servico_id) ?? []
               : [];
 
-          const nomeProdutoOuServico =
-            itensRelacionados.length > 0 ? itensRelacionados.join(', ') : '';
-          const dataCompraStr = deb.data_competencia
-            ? formatDateBR(deb.data_competencia)
-            : '—';
-          const dataPagamentoStr = deb.data_vencimento
-            ? formatDateBR(deb.data_vencimento)
-            : 'A combinar';
-          const situacao =
-            deb.data_vencimento && deb.data_vencimento < hoje
-              ? 'Vencido'
-              : 'Pendente';
+          // Separa badge de código (ex.: "OS 20B912S3T26B") e subtítulo (ex.: "Parcela 1/1")
+          const partesDesc = deb.descricao.split(/\s*[—–-]\s*/);
+          const codigoBadge = partesDesc.length > 1 ? partesDesc[0].trim() : null;
+          const subtituloDesc =
+            partesDesc.length > 1
+              ? partesDesc.slice(1).join(' — ').trim()
+              : deb.venda_id
+                ? 'Item de venda'
+                : deb.ordem_servico_id
+                  ? 'Ordem de serviço'
+                  : 'Saldo pendente';
 
-          const partes = [
-            deb.descricao,
-            nomeProdutoOuServico ? `Item: ${nomeProdutoOuServico}` : null,
-            `Compra: ${dataCompraStr}`,
-            `Pagamento/Venc.: ${dataPagamentoStr} (${situacao})`,
-          ].filter(Boolean);
+          const tituloPrincipal =
+            itensRelacionados.length > 0 ? itensRelacionados.join(', ') : deb.descricao;
+
+          const statusItem: 'pendente' | 'vencido' =
+            deb.data_vencimento && deb.data_vencimento < hoje ? 'vencido' : 'pendente';
 
           return {
-            descricao: partes.join(' • '),
+            codigo: codigoBadge,
+            titulo: tituloPrincipal,
+            subtitulo: subtituloDesc,
+            dataCompra: deb.data_competencia || hoje,
+            dataVencimento: deb.data_vencimento,
             quantidade: 1,
-            precoUnitario: deb.valor,
+            valorUnitario: deb.valor,
             valorTotal: deb.valor,
-            possuiGarantia: false,
-            diasGarantia: 0,
-            dataFimGarantia: null,
+            status: statusItem,
           };
         }),
-        subtotal: totalDebito,
-        desconto: 0,
-        acrescimo: 0,
-        valorTotal: totalDebito,
-        formaPagamentoLabel: 'Débitos pendentes',
-        valorPago: 0,
-        saldoRestante: totalDebito,
-        parcelas: [],
+        totalPendente: totalDebito,
+        valorPago: totalPagoCliente,
         observacaoCliente:
-          'Relatório de débitos pendentes com item, data da compra, valor e data de pagamento. Qualquer dúvida, fale com a RAMON BOX STORE.',
+          'Em caso de dúvidas sobre algum item, valor ou data de vencimento, fale com a RAMON BOX STORE pelo WhatsApp.',
       });
     } catch {
       setActionError('Não foi possível gerar o relatório de débitos.');
