@@ -13,10 +13,12 @@ import {
   Search,
   ShieldCheck,
   Star,
+  Trash2,
   X,
 } from 'lucide-react';
 import { useMemo, useState, type FormEvent } from 'react';
 import {
+  ActionLockConfirmButton,
   BadgeStatus,
   Card,
   EmptyState,
@@ -212,6 +214,15 @@ export function ProdutosTab() {
   // Modal historico de compras e vendas do produto
   const [historicoProduto, setHistoricoProduto] = useState<Produto | null>(null);
 
+  // Modal de exclusão segura de produto (trava de 5s ou inativação se houver vínculo)
+  const [deleteTarget, setDeleteTarget] = useState<Produto | null>(null);
+  const [deleteLinks, setDeleteLinks] = useState<{
+    vendas: number;
+    entradas: number;
+  } | null>(null);
+  const [checkingDeleteLinks, setCheckingDeleteLinks] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+
   const [feedback, setFeedback] = useState<{
     variant: 'success' | 'danger';
     message: string;
@@ -264,6 +275,7 @@ export function ProdutosTab() {
         .from('produtos')
         .select('*')
         .eq('loja_id', lojaId as string)
+        .eq('ativo', true)
         .order('nome', { ascending: true });
       if (error) throw new Error('Erro ao carregar produtos');
       return data ?? [];
@@ -583,6 +595,7 @@ export function ProdutosTab() {
             codigo_barras: values.codigo_barras,
             estrelas: values.estrelas,
             estoque_minimo: values.estoque_minimo,
+            estoque_atual: values.estoque_atual,
             custo_medio: values.custo_medio,
             preco_venda: values.preco_venda,
             possui_garantia: values.possui_garantia,
@@ -595,7 +608,7 @@ export function ProdutosTab() {
         await maybeCreateLowStockTask(
           editing.id,
           values.nome,
-          editing.estoque_atual,
+          values.estoque_atual,
           values.estrelas
         );
         return 'updated';
@@ -850,6 +863,101 @@ export function ProdutosTab() {
     setFormOpen(true);
   };
 
+  const openDeleteModal = async (prod: Produto) => {
+    setDeleteTarget(prod);
+    setDeleteLinks(null);
+    setDeleteError(null);
+    setCheckingDeleteLinks(true);
+    try {
+      const supabase = getSupabaseClient();
+      const [vendasRes, entradasRes] = await Promise.all([
+        supabase
+          .from('venda_itens')
+          .select('id', { count: 'exact', head: true })
+          .eq('loja_id', lojaId as string)
+          .eq('produto_id', prod.id),
+        supabase
+          .from('entradas_estoque')
+          .select('id', { count: 'exact', head: true })
+          .eq('loja_id', lojaId as string)
+          .eq('produto_id', prod.id),
+      ]);
+      setDeleteLinks({
+        vendas: vendasRes.count ?? 0,
+        entradas: entradasRes.count ?? 0,
+      });
+    } catch {
+      setDeleteError('Não foi possível verificar o histórico deste produto.');
+    } finally {
+      setCheckingDeleteLinks(false);
+    }
+  };
+
+  const deleteProdutoMutation = useMutation({
+    mutationFn: async (prod: Produto) => {
+      if (!lojaId) throw new Error('Loja não identificada');
+      const supabase = getSupabaseClient();
+      const { error } = await supabase
+        .from('produtos')
+        .delete()
+        .eq('id', prod.id)
+        .eq('loja_id', lojaId);
+      if (error) {
+        if (error.code === '23503') {
+          throw new Error(
+            'Este produto possui histórico vinculado e não pode ser excluído definitivamente. Use a opção de inativar.'
+          );
+        }
+        throw new Error(error.message);
+      }
+      return prod.nome;
+    },
+    onSuccess: async (nome) => {
+      triggerHaptic(15);
+      await queryClient.invalidateQueries({ queryKey: produtosKey });
+      setDeleteTarget(null);
+      setDeleteLinks(null);
+      setFeedback({
+        variant: 'success',
+        message: `Produto "${nome}" excluído com sucesso.`,
+      });
+    },
+    onError: (err) => {
+      setDeleteError(
+        err instanceof Error ? err.message : 'Erro ao excluir o produto.'
+      );
+    },
+  });
+
+  const inativarProdutoMutation = useMutation({
+    mutationFn: async (prod: Produto) => {
+      if (!lojaId) throw new Error('Loja não identificada');
+      const supabase = getSupabaseClient();
+      const { error } = await supabase
+        .from('produtos')
+        .update({ ativo: false })
+        .eq('id', prod.id)
+        .eq('loja_id', lojaId);
+      if (error) throw new Error(error.message);
+      return prod.nome;
+    },
+    onSuccess: async (nome) => {
+      triggerHaptic(15);
+      await queryClient.invalidateQueries({ queryKey: produtosKey });
+      setDeleteTarget(null);
+      setDeleteLinks(null);
+      setFeedback({
+        variant: 'success',
+        message: `Produto "${nome}" inativado. O histórico de vendas e compras foi preservado.`,
+      });
+    },
+    onError: (err) => {
+      setDeleteError(
+        err instanceof Error ? err.message : 'Erro ao inativar o produto.'
+      );
+    },
+  });
+
   const openQuickEntrada = (prod: Produto) => {
     setEntradaProduto(prod);
     setEntradaForm({
@@ -913,8 +1021,8 @@ export function ProdutosTab() {
     }
 
     const estoqueInicial = Number.parseInt(form.estoque_inicial, 10);
-    if (!editing && (Number.isNaN(estoqueInicial) || estoqueInicial < 0)) {
-      setFormError('Informe um estoque inicial inteiro maior ou igual a zero.');
+    if (Number.isNaN(estoqueInicial) || estoqueInicial < 0) {
+      setFormError('Informe uma quantidade em estoque inteira maior ou igual a zero.');
       return;
     }
 
@@ -944,7 +1052,7 @@ export function ProdutosTab() {
       codigo_barras: form.codigo_barras.trim() || null,
       estrelas: form.estrelas,
       estoque_minimo: calcularEstoqueMinimoPorEstrelas(form.estrelas),
-      estoque_atual: editing ? editing.estoque_atual : estoqueInicial,
+      estoque_atual: estoqueInicial,
       custo_medio: precoCusto,
       preco_venda: precoVenda,
       possui_garantia: form.possui_garantia,
@@ -1306,6 +1414,17 @@ export function ProdutosTab() {
                       >
                         <Edit3 aria-hidden="true" className="h-3.5 w-3.5" />
                         <span>Editar</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          void openDeleteModal(prod);
+                        }}
+                        aria-label={`Excluir ${prod.nome}`}
+                        title="Excluir produto"
+                        className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-inner-compact border border-rest bg-elevated px-2.5 text-danger transition-transform hover:bg-danger-soft active:scale-[0.98]"
+                      >
+                        <Trash2 aria-hidden="true" className="h-4 w-4" />
                       </button>
                     </div>
                   </div>
@@ -1694,20 +1813,35 @@ export function ProdutosTab() {
                 htmlFor="prod-estoque"
                 className="mb-1.5 block text-xs font-semibold text-ink-primary"
               >
-                {editing ? 'Estoque atual (ajuste pelo botão +)' : 'Estoque inicial *'}
+                {editing ? 'Quantidade em estoque *' : 'Estoque inicial *'}
               </label>
               <input
                 id="prod-estoque"
                 type="number"
                 min={0}
                 step={1}
-                disabled={Boolean(editing)}
                 value={form.estoque_inicial}
+                onBlur={() => markTouched('estoque_inicial')}
                 onChange={(event) =>
                   setForm((prev) => ({ ...prev, estoque_inicial: event.target.value }))
                 }
-                className="tabular-value min-h-[48px] w-full rounded-inner border border-rest bg-elevated px-3.5 text-sm text-ink-primary focus:border-focus focus:outline-none disabled:opacity-70"
+                aria-invalid={Boolean(touched.estoque_inicial && fieldErrors.estoque_inicial)}
+                className={`tabular-value min-h-[48px] w-full rounded-inner border bg-elevated px-3.5 text-sm text-ink-primary focus:outline-none ${
+                  touched.estoque_inicial && fieldErrors.estoque_inicial
+                    ? 'border-danger'
+                    : 'border-rest focus:border-focus'
+                }`}
               />
+              {touched.estoque_inicial && fieldErrors.estoque_inicial ? (
+                <p className="mt-1 flex items-center gap-1 text-xs font-medium text-danger" role="alert">
+                  <AlertCircle aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+                  <span>{fieldErrors.estoque_inicial}</span>
+                </p>
+              ) : editing ? (
+                <p className="mt-1 text-[11px] text-ink-secondary">
+                  Ajuste manual direto — não gera lançamento no Financeiro. Para compras de reposição, use o botão +.
+                </p>
+              ) : null}
             </div>
 
             {!editing ? (
@@ -2107,6 +2241,89 @@ export function ProdutosTab() {
               </div>
             )}
           </div>
+        </div>
+      </ModalContainer>
+
+      {/* Modal Excluir / Inativar Produto */}
+      <ModalContainer
+        open={Boolean(deleteTarget)}
+        onClose={() => {
+          setDeleteTarget(null);
+          setDeleteLinks(null);
+          setDeleteError(null);
+        }}
+        title={
+          deleteLinks && (deleteLinks.vendas > 0 || deleteLinks.entradas > 0)
+            ? 'Inativar produto'
+            : 'Excluir produto'
+        }
+        subtitle={deleteTarget?.nome ?? ''}
+        size="md"
+        footer={
+          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            <button
+              type="button"
+              onClick={() => {
+                setDeleteTarget(null);
+                setDeleteLinks(null);
+                setDeleteError(null);
+              }}
+              className="min-h-[48px] rounded-inner border border-rest bg-surface px-4 text-sm font-semibold text-ink-secondary hover:bg-canvas"
+            >
+              Cancelar
+            </button>
+            {deleteTarget && !checkingDeleteLinks && deleteLinks ? (
+              deleteLinks.vendas > 0 || deleteLinks.entradas > 0 ? (
+                <ActionLockConfirmButton
+                  key={`inativar-${deleteTarget.id}`}
+                  label="Inativar produto"
+                  lockedLabel="Liberando em"
+                  submitting={inativarProdutoMutation.isPending}
+                  onConfirm={() => inativarProdutoMutation.mutate(deleteTarget)}
+                />
+              ) : (
+                <ActionLockConfirmButton
+                  key={`excluir-${deleteTarget.id}`}
+                  label="Confirmar exclusão"
+                  lockedLabel="Liberando em"
+                  submitting={deleteProdutoMutation.isPending}
+                  onConfirm={() => deleteProdutoMutation.mutate(deleteTarget)}
+                />
+              )
+            ) : null}
+          </div>
+        }
+      >
+        <div className="space-y-3 text-sm text-ink-primary">
+          {checkingDeleteLinks ? (
+            <SkeletonList count={1} compact />
+          ) : deleteLinks && (deleteLinks.vendas > 0 || deleteLinks.entradas > 0) ? (
+            <>
+              <BadgeStatus
+                variant="warning"
+                label={`${deleteLinks.vendas} venda(s) e ${deleteLinks.entradas} entrada(s) vinculada(s)`}
+                className="w-full justify-start rounded-inner py-2"
+              />
+              <p className="text-xs text-ink-secondary">
+                Para preservar seu histórico financeiro e de vendas, este produto não pode ser
+                excluído definitivamente. Você pode <strong>inativá-lo</strong> para removê-lo da
+                listagem ativa.
+              </p>
+            </>
+          ) : (
+            <p className="text-xs text-ink-secondary">
+              Nenhuma venda ou compra está vinculada a este produto. Aguarde a trava de segurança
+              de 5 segundos para confirmar a exclusão definitiva.
+            </p>
+          )}
+
+          {deleteError ? (
+            <BadgeStatus
+              variant="danger"
+              label={deleteError}
+              className="w-full justify-start rounded-inner py-2"
+            />
+          ) : null}
         </div>
       </ModalContainer>
 
